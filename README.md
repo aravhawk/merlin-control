@@ -9,8 +9,8 @@ It's a browser take on the core of SpaceX's 2013 [*The Future of Design*](https:
 Requires Node.js 22.18 or newer.
 
 ```bash
-npm install   # also fetches the MediaPipe WASM runtime and hand model into public/
-npm run dev   # → http://localhost:5173
+pnpm install   # also fetches the MediaPipe WASM runtime and hand model into public/
+pnpm run dev   # → http://localhost:5173
 ```
 
 Press **Hand tracking** (or `C`) and allow camera access. Hand tracking is the only way to move the engine. The mouse and touch screen don't control it. Keyboard shortcuts still work without a camera.
@@ -69,7 +69,7 @@ To tune the feel, edit `GAINS` in `tracking/gestures.ts`, `DEFAULTS` in `trackin
 
 There are no mesh files. The engine is generated procedurally at load time from a small CAD-style kit in `model/geom.ts`: surfaces of revolution, swept tubes, filleted paths and bolt patterns. `model/merlin.ts` assembles 12 sub-assemblies from that kit, including a Rao bell nozzle, a pintle injector, the turbopump with its volutes, the gas generator, feed ducts, gimbal and actuators.
 
-The wireframe is drawn from CAD-style edges rather than a raw triangle dump. Each primitive emits its own iso-lines and hoop rings, and these are simplified with Douglas–Peucker, so the full engine is about 10.5k line segments over roughly 115k shaded triangles. `npm run model:stats` prints the breakdown.
+The wireframe is drawn from CAD-style edges rather than a raw triangle dump. Each primitive emits its own iso-lines and hoop rings, and these are simplified with Douglas–Peucker, so the full engine is about 10.5k line segments over roughly 115k shaded triangles. `pnpm run model:stats` prints the breakdown.
 
 The proportions follow the public engine layout. This is not a licensed CAD export. Units are metres, with +Y along the thrust axis.
 
@@ -103,13 +103,13 @@ tests/             node:test suites using synthetic hands
 
 | Command | Description |
 | --- | --- |
-| `npm run dev` | Dev server with hot reload |
-| `npm run build` | Type-check and build a self-contained bundle (model and WASM included) into `dist/` |
-| `npm run preview` | Serve `dist/` |
-| `npm test` | Unit tests for filtering, gestures and kinematics (no browser needed) |
-| `npm run typecheck` | `tsc` in strict mode |
-| `npm run model:stats` | Per-assembly edge and triangle counts |
-| `npm run lan` | Build and serve over self-signed HTTPS, to test from a phone or headset on your network |
+| `pnpm run dev` | Dev server with hot reload |
+| `pnpm run build` | Type-check and build a self-contained bundle (model and WASM included) into `dist/` |
+| `pnpm run preview` | Serve `dist/` |
+| `pnpm test` | Unit tests for filtering, gestures and kinematics (no browser needed) |
+| `pnpm run typecheck` | `tsc` in strict mode |
+| `pnpm run model:stats` | Per-assembly edge and triangle counts |
+| `pnpm run lan` | Build and serve over self-signed HTTPS, to test from a phone or headset on your network |
 
 Tests and scripts run as TypeScript directly through Node's built-in type stripping. There is no compile step.
 
@@ -147,5 +147,5 @@ Copy `icons-out/favicon.svg` to `public/favicon.svg`. Screenshot `icons-out/icon
 
 ## Notes
 
-- Browsers only allow camera access on `https://` or `localhost`. Use `npm run lan` for other devices.
-- After `npm install`, hand tracking works offline. If `public/wasm` or `public/models` is missing, the app falls back to jsDelivr and Google's model CDN.
+- Browsers only allow camera access on `https://` or `localhost`. Use `pnpm run lan` for other devices.
+- After `pnpm install`, hand tracking works offline. If `public/wasm` or `public/models` is missing, the app falls back to jsDelivr and Google's model CDN.

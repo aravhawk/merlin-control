@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { defineConfig } from 'vite';
 import basicSsl from '@vitejs/plugin-basic-ssl';
 
-// `npm run lan` / `npm run lan:dev` set HTTPS=1: browsers only expose the webcam on
+// `pnpm run lan` / `pnpm run lan:dev` set HTTPS=1: browsers only expose the webcam on
 // https:// or localhost, so other devices on the network need a (self-signed) TLS cert.
 const https = process.env.HTTPS === '1';
 const mediapipeVersion = JSON.parse(

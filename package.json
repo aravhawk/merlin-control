@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "description": "Interactive 3D hand-tracked Merlin 1D visualizer — a modern recreation of SpaceX's 2013 'Future of Design' demo.",
   "private": true,
+  "packageManager": "pnpm@11.29.0",
   "type": "module",
   "scripts": {
     "setup": "node scripts/fetch-assets.ts",
