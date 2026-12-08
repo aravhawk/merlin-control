@@ -63,6 +63,9 @@ export class Sfx {
     src.connect(bp).connect(g).connect(master);
     src.start();
     this.whoosh = { bp, g };
+    // A context created inside a user gesture starts running; if sound is off, park it right away
+    // so the looping whoosh doesn't keep the audio thread busy until the next mute toggle.
+    if (this.muted) void ctx.suspend();
   }
 
   setMuted(m: boolean): void {
