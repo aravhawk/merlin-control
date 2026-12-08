@@ -108,10 +108,10 @@ export class GestureController {
       if (catching) this.emit({ type: 'catch' });
     } else if (wasHeld && !willHold) {
       // single → fist: flick. Anything leaving dual: just stop.
-      const flick = prev === 'single';
-      this.rig.endGrab(t, { flick });
+      // only a spin this release started counts — a caught spin still decaying is not a flick
+      const flicked = this.rig.endGrab(t, { flick: prev === 'single' });
       this.emit({ type: 'release' });
-      if (flick && this.rig.omega.lengthSq() > 0.01) this.emit({ type: 'flick' });
+      if (flicked) this.emit({ type: 'flick' });
     } else if (wasHeld && willHold) {
       // hand count changed or hands swapped: keep clutch, drop stale flick history
       this.rig.clearHistory();
