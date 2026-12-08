@@ -180,16 +180,19 @@ export class GestureController {
     this.rig.panBy((cur.mx - bs.mx) * GAINS.pan * s.sensitivity * w, ((cur.my - bs.my) * GAINS.pan * s.sensitivity * w) / aspectInv);
 
     // zoom: spreading the hands zooms in (pinch-to-zoom convention); invertZoom flips it
+    // zoom and roll keep their own baselines until a step is applied, so slow motion below the
+    // per-step thresholds accumulates instead of being discarded every frame
     const ratio = cur.d / bs.d;
     const k = GAINS.zoom * (s.invertZoom ? 1 : -1);
     const factor = Math.pow(ratio, k * w);
     if (Math.abs(Math.log(factor)) > 0.006) this.rig.zoomBy(factor);
+    else cur.d = bs.d;
 
     // roll about the view axis
     const dr = wrapPi(cur.ang - bs.ang) * w;
     if (Math.abs(dr) > 0.01) {
       this.rig.addRotation(_q.setFromAxisAngle(Z, dr), dt, t, 1);
-    }
+    } else cur.ang = bs.ang;
     this.base = cur;
   }
 }
