@@ -69,6 +69,21 @@ const CHOICES: Partial<Record<SettingKey, readonly unknown[]>> = {
   quality: ['auto', 'low', 'medium', 'high'],
 };
 
+/** Allowed [min, max] for numeric settings (matches the UI sliders). */
+const RANGES: Partial<Record<SettingKey, readonly [number, number]>> = {
+  sensitivity: [0.4, 2.2],
+  volume: [0, 1],
+};
+
+function valid(k: SettingKey, v: unknown): boolean {
+  if (typeof v !== typeof DEFAULTS[k]) return false;
+  if (typeof v === 'number') {
+    const r = RANGES[k];
+    return Number.isFinite(v) && (!r || (v >= r[0] && v <= r[1]));
+  }
+  return CHOICES[k]?.includes(v) ?? true;
+}
+
 /** Keeps only persisted keys whose saved value is valid (old or hand-edited storage can't break boot). */
 function loadSaved(): Partial<Settings> {
   const out: Partial<Record<SettingKey, unknown>> = {};
@@ -77,7 +92,7 @@ function loadSaved(): Partial<Settings> {
     if (!raw || typeof raw !== 'object') return {};
     for (const k of PERSIST) {
       const v = (raw as Record<string, unknown>)[k];
-      if (typeof v === typeof DEFAULTS[k] && (CHOICES[k]?.includes(v) ?? true)) out[k] = v;
+      if (valid(k, v)) out[k] = v;
     }
   } catch {}
   return out as Partial<Settings>;
