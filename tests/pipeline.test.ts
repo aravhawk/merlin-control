@@ -167,3 +167,18 @@ test('switching model ⇄ orbit keeps the pan offset on screen', () => {
   assert.ok(Math.abs(rig.pan.x * halfW - inCam.x) < 1e-3 && Math.abs(rig.pan.y * halfH - inCam.y) < 1e-3, `pan ${rig.pan.x}, ${rig.pan.y}`);
   assert.equal(rig.target.lengthSq(), 0);
 });
+
+test('releasing a still hand mid-catch does not report a flick', () => {
+  const rig = new Rig();
+  const p = new HandPipeline();
+  const events: GestureEvent['type'][] = [];
+  const gc = new GestureController(rig, settings, (e) => events.push(e.type));
+  rig.spin(new Vector3(0, 4, 0));
+  const frames: RawHand[][] = [];
+  for (let i = 0; i < 12; i++) frames.push([makeHand({ open: 1, x: 0.5, y: 0.5 })]); // grab = catch
+  for (let i = 0; i < 12; i++) frames.push([makeHand({ open: 0, x: 0.5, y: 0.5 })]); // still fist
+  drive(frames, gc, p);
+  assert.ok(events.includes('catch') && events.includes('release'), `events ${events}`);
+  assert.ok(rig.omega.length() > 0.1, 'spin is still decaying (rig.update not run)');
+  assert.ok(!events.includes('flick'), `a caught spin must not count as a flick: ${events}`);
+});

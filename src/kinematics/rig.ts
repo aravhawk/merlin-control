@@ -218,12 +218,13 @@ export class Rig {
    * Clutch released. Estimates the hand's angular velocity just *before* release and
    * converts it into free spin. `from`/`to` bound the lookback window in seconds
    * before `tRelease` (skip the last few ms — that is where a closing fist disturbs tracking).
+   * Returns true only when the release started a new spin (a flick).
    */
-  endGrab(tRelease: number, { from = 0.3, to = 0.05, flick = true }: EndGrabOptions = {}): void {
+  endGrab(tRelease: number, { from = 0.3, to = 0.05, flick = true }: EndGrabOptions = {}): boolean {
     this.held = false;
     if (!flick) {
       this.clearHistory();
-      return;
+      return false;
     }
     const sum = new Vector3();
     let wsum = 0;
@@ -235,12 +236,13 @@ export class Rig {
       wsum += w;
     }
     this.clearHistory();
-    if (wsum <= 0) return;
+    if (wsum <= 0) return false;
     sum.multiplyScalar(1 / wsum);
     const speed = sum.length();
-    if (speed < this.minSpin) return;
+    if (speed < this.minSpin) return false;
     if (speed > this.maxSpin) sum.multiplyScalar(this.maxSpin / speed);
     this.spin(sum);
+    return true;
   }
 
   /** Start a free spin (view-frame angular velocity, rad/s). The single entry point for spins. */
