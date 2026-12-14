@@ -50,3 +50,27 @@ test('two hands rolling slowly still roll the model', () => {
   const rolled = 2 * Math.acos(Math.min(1, Math.abs(rig.view.w)));
   assert.ok(rolled > 0.2, `slow two-hand roll should rotate the model (angle ${rolled})`);
 });
+
+test('reopening the clutch does not replay two-hand motion made at zero weight', () => {
+  const rig = new Rig();
+  const p = new HandPipeline();
+  const gc = new GestureController(rig, settings);
+  const pair = [makeHand({ open: 1, x: 0.35 }), makeHand({ open: 1, x: 0.65 })];
+  drive(Array.from({ length: 15 }, () => pair), gc, p);
+  assert.equal(gc.state, 'dual');
+  const before = rig.distTarget;
+  const view = rig.view.clone();
+  // The open flag stays latched during the pipeline's close dwell.
+  const [a, b] = p.tracks;
+  a.openness = 0.3;
+  b.palm.x += 0.08;
+  b.palm.y += 0.05;
+  a.lastSeen = b.lastSeen = 16 / FPS;
+  gc.update(p.tracks, a.lastSeen);
+  a.openness = 1;
+  a.lastSeen = b.lastSeen = 17 / FPS;
+  gc.update(p.tracks, a.lastSeen);
+  for (let i = 0; i < 120; i++) rig.update(1 / 60);
+  assert.equal(rig.distTarget, before);
+  assert.ok(rig.view.angleTo(view) < 1e-6);
+});

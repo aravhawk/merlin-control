@@ -30,6 +30,9 @@ interface DualBase {
   my: number;
   d: number;
   ang: number;
+  logZoom: number;
+  roll: number;
+  rollStart: number;
 }
 
 const _rv = new Vector3();
@@ -161,7 +164,10 @@ export class GestureController {
     const my = (a.palm.y + b.palm.y) / 2;
     const dx = b.palm.x - a.palm.x;
     const dy = b.palm.y - a.palm.y;
-    const cur: DualBase = { t, mx, my, d: Math.max(0.02, Math.hypot(dx, dy)), ang: Math.atan2(dy, dx) };
+    const cur: DualBase = {
+      t, mx, my, d: Math.max(0.02, Math.hypot(dx, dy)), ang: Math.atan2(dy, dx),
+      logZoom: 0, roll: 0, rollStart: t,
+    };
     if (!this.base) {
       this.base = cur;
       this.engagedAt = t;
@@ -179,20 +185,20 @@ export class GestureController {
     // pan: midpoint travel → NDC lens shift
     this.rig.panBy((cur.mx - bs.mx) * GAINS.pan * s.sensitivity * w, ((cur.my - bs.my) * GAINS.pan * s.sensitivity * w) / aspectInv);
 
-    // zoom: spreading the hands zooms in (pinch-to-zoom convention); invertZoom flips it
-    // zoom and roll keep their own baselines until a step is applied, so slow motion below the
-    // per-step thresholds accumulates instead of being discarded every frame
-    const ratio = cur.d / bs.d;
+    // Accumulate weighted steps so reopening the clutch cannot amplify earlier motion.
+    // Log zoom turns multiplicative distance changes into additive steps.
     const k = GAINS.zoom * (s.invertZoom ? 1 : -1);
-    const factor = Math.pow(ratio, k * w);
-    if (Math.abs(Math.log(factor)) > 0.006) this.rig.zoomBy(factor);
-    else cur.d = bs.d;
+    const logZoom = bs.logZoom + Math.log(cur.d / bs.d) * k * w;
+    if (Math.abs(logZoom) > 0.006) this.rig.zoomBy(Math.exp(logZoom));
+    else cur.logZoom = logZoom;
 
-    // roll about the view axis
-    const dr = wrapPi(cur.ang - bs.ang) * w;
+    const dr = bs.roll + wrapPi(cur.ang - bs.ang) * w;
     if (Math.abs(dr) > 0.01) {
-      this.rig.addRotation(_q.setFromAxisAngle(Z, dr), dt, t, 1);
-    } else cur.ang = bs.ang;
+      this.rig.addRotation(_q.setFromAxisAngle(Z, dr), t - bs.rollStart, t, 1);
+    } else {
+      cur.roll = dr;
+      cur.rollStart = bs.rollStart;
+    }
     this.base = cur;
   }
 }
