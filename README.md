@@ -6,7 +6,7 @@ It's a browser take on the core of SpaceX's 2013 [*The Future of Design*](https:
 
 ## Quick start
 
-Requires Node.js 22.18 or newer.
+Requires Node.js 26 or newer.
 
 ```bash
 pnpm install   # also fetches the MediaPipe WASM runtime and hand model into public/
