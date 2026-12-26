@@ -19,13 +19,15 @@ function deferred<T>() {
 
 function camera(t: TestContext) {
   const stop = t.mock.fn();
-  const stream = { getTracks: () => [{ stop }] } as unknown as MediaStream;
-  return { stream, stop };
+  const track = Object.assign(new EventTarget(), { stop });
+  const stream = { getTracks: () => [track] } as unknown as MediaStream;
+  return { stream, track, stop };
 }
 
-function setup(t: TestContext, getUserMedia: () => Promise<MediaStream>) {
+function setup(t: TestContext, getUserMedia: (constraints: MediaStreamConstraints) => Promise<MediaStream>) {
   const video = { srcObject: null, play: async () => {} } as HTMLVideoElement;
-  const tracker = new HandTracker(video);
+  const onEnded = t.mock.fn();
+  const tracker = new HandTracker(video, onEnded);
   const previous = ['window', 'navigator'].map((key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)] as const);
   Object.defineProperties(globalThis, {
     window: { configurable: true, value: { isSecureContext: true } },
@@ -38,8 +40,46 @@ function setup(t: TestContext, getUserMedia: () => Promise<MediaStream>) {
     }
   });
   t.mock.method(tracker, 'loadModel', async () => {});
-  return { tracker, video };
+  return { tracker, video, onEnded };
 }
+
+test('a 15 fps webcam can start hand tracking', async (t) => {
+  const { stream } = camera(t);
+  const { tracker } = setup(t, async ({ video }) => {
+    const rate = (video as MediaTrackConstraints).frameRate;
+    if (typeof rate === 'object' && (rate.min ?? 0) > 15) throw new DOMException('frameRate', 'OverconstrainedError');
+    return stream;
+  });
+  await tracker.start();
+  assert.equal(tracker.active, true);
+  tracker.stop();
+});
+
+test('camera loss detaches the stream and notifies once, allowing immediate restart', async (t) => {
+  const first = camera(t);
+  const retry = camera(t);
+  const streams = [first.stream, retry.stream];
+  const { tracker, video, onEnded } = setup(t, async () => streams.shift()!);
+  await tracker.start();
+  first.track.dispatchEvent(new Event('ended'));
+  assert.equal(tracker.active, false);
+  assert.equal(video.srcObject, null);
+  assert.equal(onEnded.mock.callCount(), 1);
+  await tracker.start();
+  assert.equal(video.srcObject, retry.stream);
+  tracker.stop();
+  assert.equal(onEnded.mock.callCount(), 1);
+});
+
+test('camera loss during playback startup cannot activate a dead stream', async (t) => {
+  const { stream, track } = camera(t);
+  const { tracker, video, onEnded } = setup(t, async () => stream);
+  video.play = async () => { track.dispatchEvent(new Event('ended')); };
+  await assert.rejects(tracker.start(), { name: 'AbortError' });
+  assert.equal(tracker.active, false);
+  assert.equal(video.srcObject, null);
+  assert.equal(onEnded.mock.callCount(), 0);
+});
 
 test('a rejected play releases the camera and allows a fresh start', async (t) => {
   const first = camera(t);
