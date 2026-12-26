@@ -9,6 +9,7 @@ export function bindShortcuts(keyMap: ReadonlyMap<string, () => void>, tick: () 
     const run = keyMap.get(e.key.length === 1 ? e.key.toLowerCase() : e.key);
     if (!run) return;
     e.preventDefault();
+    if (e.repeat) return; // Keep held shortcuts consumed without toggling again.
     run();
     tick();
   });
