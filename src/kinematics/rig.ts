@@ -269,6 +269,7 @@ export class Rig {
     this.maxDist = home * 3.6;
     this.dist *= k;
     this.distTarget *= k;
+    if (this.goal) this.goal.dist *= k;
   }
 
   zoomBy(factor: number): void {
@@ -320,6 +321,7 @@ export class Rig {
         this.distTarget = this.goal.dist;
         this.panTarget.x = this.goal.pan.x;
         this.panTarget.y = this.goal.pan.y;
+        this.targetGoal.set(0, 0, 0);
         this.goal = null;
       }
     }

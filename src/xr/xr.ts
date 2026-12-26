@@ -44,7 +44,6 @@ export class XRSupport {
   private readonly onChange: NonNullable<XROptions['onChange']>;
   private readonly onGrab: NonNullable<XROptions['onGrab']>;
   private readonly sources: Source[];
-  private grip = [false, false];
   /** which of select / squeeze / pinch are currently down, per hand */
   private readonly inputs = [new Set<InputKind>(), new Set<InputKind>()];
   private prev: (THREE.Quaternion | null)[] = [null, null];
@@ -78,10 +77,14 @@ export class XRSupport {
       const set = (kind: InputKind, down: boolean) => () => {
         if (down) this.inputs[i].add(kind);
         else this.inputs[i].delete(kind);
-        this.grip[i] = this.inputs[i].size > 0;
       };
       // three's event map doesn't list pinch events, so subscribe through the base dispatcher type
       for (const src of [controller, hand] as THREE.EventDispatcher<Record<string, object>>[]) {
+        src.addEventListener('disconnected', () => {
+          this.inputs[i].clear();
+          if (this.prev[i]) this.rig.clearHistory();
+          this.prev[i] = null;
+        });
         for (const kind of ['select', 'squeeze', 'pinch'] as const) {
           src.addEventListener(`${kind}start`, set(kind, true));
           src.addEventListener(`${kind}end`, set(kind, false));
@@ -106,18 +109,27 @@ export class XRSupport {
     const session = await navigator.xr.requestSession('immersive-vr', {
       optionalFeatures: ['local-floor', 'bounded-floor', 'hand-tracking'],
     });
+    let ended = false;
     session.addEventListener('end', () => {
+      ended = true;
       // leaving mid-grab must not leave the rig "held" (that would over-damp every later spin)
       if (this.wasHeld) this.rig.endGrab(performance.now() / 1000, { flick: false });
-      this.active = false;
       this.wasHeld = false;
       this.wasDual = false;
-      this.grip = [false, false];
       this.inputs.forEach((s) => s.clear());
       this.prev = [null, null];
-      this.onChange(false);
-    });
-    await this.stage.renderer.xr.setSession(session);
+      if (this.active) {
+        this.active = false;
+        this.onChange(false);
+      }
+    }, { once: true });
+    try {
+      await this.stage.renderer.xr.setSession(session);
+    } catch (err) {
+      if (!ended) await session.end().catch(() => {});
+      throw err;
+    }
+    if (ended) return;
     this.active = true;
     this.onChange(true);
   }
@@ -140,28 +152,28 @@ export class XRSupport {
 
   /** Call once per frame while `active`: turns controller/hand input into rig rotation, position and scale (main.ts places the engine). */
   update(dt: number, t: number): void {
-    const held = [0, 1].filter((i) => this.grip[i]);
+    const held = [0, 1].filter((i) => this.inputs[i].size > 0);
     const poses = held.map((i) => {
       const pose = this.poses[i];
       this._pose(i, pose.p, pose.q);
       return pose;
     });
 
+    if (held.length && !this.wasHeld) {
+      this.rig.beginGrab();
+      this.onGrab('grab');
+    }
     if (held.length === 1) {
       const { i, q } = poses[0];
-      const continuing = this.wasHeld && !this.wasDual;
-      if (!continuing) {
-        this.rig.beginGrab();
-        if (!this.wasHeld) this.onGrab('grab');
-      }
       const prev = this.prev[i];
-      if (continuing && prev) {
+      if (prev) {
         // world-frame rotation delta of the controller
         _q.copy(q).multiply(_qi.copy(prev).invert());
         this.rig.addRotation(_q, Math.max(dt, 1e-3), t);
         prev.copy(q);
       } else {
-        // new grab, or a direct hand-to-hand handover: start from this hand's pose
+        // A direct handoff must not inherit the other hand's flick velocity.
+        if (this.wasHeld) this.rig.clearHistory();
         this.prev[i] = q.clone();
       }
       this.prev[1 - i] = null; // a stale baseline on the idle hand would jump on its next grab
@@ -172,8 +184,8 @@ export class XRSupport {
       const d = a.p.distanceTo(b.p);
       _p.copy(a.p).add(b.p).multiplyScalar(0.5);
       if (!this.wasDual) {
-        if (this.wasHeld) this.rig.endGrab(t, { flick: false });
-        else this.onGrab('grab');
+        this.rig.clearHistory();
+        this.prev = [null, null];
       } else {
         this.scale = THREE.MathUtils.clamp(this.scale * (d / Math.max(this.prevDist, 1e-3)), 0.04, 1.2);
         this.position.add(_d.copy(_p).sub(this.prevMid));
@@ -183,7 +195,7 @@ export class XRSupport {
       this.wasHeld = true;
       this.wasDual = true;
     } else if (this.wasHeld) {
-      if (!this.wasDual) this.rig.endGrab(t, { from: 0.25, to: 0.02 });
+      this.rig.endGrab(t, { from: 0.25, to: 0.02, flick: !this.wasDual });
       this.onGrab('release');
       this.wasHeld = false;
       this.wasDual = false;

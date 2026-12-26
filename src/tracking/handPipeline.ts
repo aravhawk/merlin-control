@@ -73,6 +73,15 @@ function dist3(a: Vec3Tuple, b: Vec3Tuple): number {
 
 const zeros = (): Vec3Tuple => [0, 0, 0];
 
+// Validate the whole detection before mutating any of the long-lived filters.
+function validPoints(points: Landmark[]): boolean {
+  if (points.length !== 21) return false;
+  for (const p of points) {
+    if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.y) || !Number.isFinite(p.z)) return false;
+  }
+  return true;
+}
+
 /** A persistent, filtered hand. */
 export class Track {
   readonly id: number;
@@ -127,9 +136,12 @@ export class HandPipeline {
   update(hands: readonly RawHand[], t: number, aspectInv = 0.75): Track[] {
     const o = this.opts;
     const seen: Track[] = [];
+    // Expire before matching: a stalled camera may resume without an intervening empty frame.
+    this.tracks = this.tracks.filter((tr) => t - tr.lastSeen <= o.lostAfter);
     for (const tr of this.tracks) tr.matched = false;
 
     for (const h of hands) {
+      if (!validPoints(h.landmarks) || (h.world && !validPoints(h.world))) continue;
       const w0 = h.landmarks[LM.WRIST];
       let best: Track | null = null;
       let bestD = o.matchDist;
@@ -150,8 +162,6 @@ export class HandPipeline {
       seen.push(best);
     }
 
-    // drop stale tracks
-    this.tracks = this.tracks.filter((tr) => t - tr.lastSeen <= o.lostAfter);
     return seen;
   }
 
