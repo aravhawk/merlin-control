@@ -274,6 +274,8 @@ export function revolve(profile: readonly ProfilePoint[], o: RevolveOptions = {}
       const m = Q.length;
       const base = pos.length / 3;
       for (let k = 0; k < m; k++) {
+        // Arc endpoints and spline samples can leave roundoff at the axis.
+        if (Math.abs(Q[k].x) < Number.EPSILON) Q[k].x = 0;
         const a = Q[Math.max(0, k - 1)];
         const b = Q[Math.min(m - 1, k + 1)];
         let tx = b.x - a.x;
@@ -293,12 +295,17 @@ export function revolve(profile: readonly ProfilePoint[], o: RevolveOptions = {}
       }
       const stride = opt.radial + 1;
       for (let k = 0; k < m - 1; k++) {
+        const startOnAxis = Q[k].x === 0;
+        const endOnAxis = Q[k + 1].x === 0;
         for (let j = 0; j < opt.radial; j++) {
           const a = base + k * stride + j;
           const b = a + 1;
           const c = a + stride;
           const d = c + 1;
-          idx.push(a, b, c, b, d, c);
+          // A ring on the axis collapses to a point, leaving only one triangle per sector.
+          if (!startOnAxis && !endOnAxis) idx.push(a, b, c, b, d, c);
+          else if (!startOnAxis) idx.push(a, b, c);
+          else if (!endOnAxis) idx.push(b, d, c);
         }
       }
     }

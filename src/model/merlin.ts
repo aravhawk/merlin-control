@@ -33,6 +33,7 @@ import {
   circleWire,
   cylinder,
   cylinderBetween,
+  decimate,
   filletPath,
   fromGeometry,
   hoopBand,
@@ -137,6 +138,7 @@ const Y_DOME = DIM.yFace + 0.04; // injector housing shoulder
 const Y_APEX = DIM.yFace + 0.23; // top of the injector dome
 const Y_COL = DIM.yFace + 0.36; // top of the central LOX column
 const Y_BEAR = 1.14; // gimbal bearing centre
+const Y_NOZZLE = DIM.yThroat - 0.015; // chamber flange / nozzle joint
 
 /** Place a part built with its axis along +Y so the axis lies along +Z at the turbopump. */
 const pumpFrame = M.mul(M.t(TP.x, TP.y, TP.z), M.rx(Math.PI / 2));
@@ -400,14 +402,17 @@ function buildChamber() {
     [RC + t + 0.01, yFace - 0.04, 1],
     ...slice(yFace - 0.05, yThroat + 0.03, 0.04, t).map((p, i, a) => (i === 0 || i === a.length - 1 ? [...p, 1] : p)),
     [0.19, yThroat + 0.03, 1],
-    [0.19, yThroat - 0.015, 1],
-    [wallR(yThroat - 0.015) + t, yThroat - 0.015, 1],
+    [0.19, Y_NOZZLE, 1],
+    [wallR(Y_NOZZLE) + t, Y_NOZZLE, 1],
   ];
   b.add(revolve(outer, { lines: [0, 0, 0, 48, 0, 0, 0], radial: 96, ringSpacing: 0.24, tol: 0.0022, trimEnds: true }), 'copper');
 
-  // inner liner as seen from the nozzle (travels up, so the normal faces the axis)
+  // Follow the contour up from the nozzle joint, preserving the throat and straight barrel.
+  const profile = CONTOUR.filter(({ y }) => y > Y_NOZZLE).map(({ r, y }) => V(r, y, 0));
+  profile.push(V(wallR(Y_NOZZLE), Y_NOZZLE, 0));
+  const liner = decimate(profile, 0.00025).map(({ x, y }) => [x, y]);
   b.add(
-    revolve(slice(yThroat, yFace - 0.02, 0.04, 0).reverse(), { lines: 30, radial: 64, ringSpacing: 0.22, tol: 0.002, trimEnds: true }),
+    revolve(liner.reverse(), { lines: 30, radial: 96, smooth: false, ringSpacing: 0.22, tol: 0.002, trimEnds: true }),
     'copper'
   );
 
@@ -431,7 +436,7 @@ function buildChamber() {
 
 function buildNozzle() {
   const b = new Builder();
-  const y0 = DIM.yThroat - 0.015;
+  const y0 = Y_NOZZLE;
   const y1 = DIM.yRegen;
   const t = 0.014;
 
@@ -460,7 +465,7 @@ function buildSkirt() {
   const y1 = DIM.yExit;
   const t = 0.007;
   b.add(revolve(slice(y0, y1, 0.05, t), { lines: 56, radial: 112, tol: 0.0022, ringSpacing: 0.2, trimEnds: false, ringSeg: 56 }), 'inconel');
-  b.add(revolve(slice(y0, y1, 0.05, 0).reverse(), { lines: 24, radial: 96, tol: 0.002, ringSpacing: 0.3, ringSeg: 24 }), 'inconel');
+  b.add(revolve(slice(DIM.yRegen, y1, 0.05, 0).reverse(), { lines: 24, radial: 96, tol: 0.002, ringSpacing: 0.3, ringSeg: 24 }), 'inconel');
   const rl = wallR(y1) + t / 2;
   b.add(torus(rl + 0.003, 0.011, y1 + 0.005, { lines: 0, radial: 12, ringSeg: 56 }), 'titanium');
   [-0.95, -1.1].forEach((y) => b.add(hoopBand(wallR(y) + t - 0.002, y, 0.01, 0.016), 'titanium'));
