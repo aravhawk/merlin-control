@@ -295,6 +295,7 @@ export class Rig {
     this.goal = { view: view.clone(), dist, pan };
     this.omega.set(0, 0, 0);
     this.pending.identity();
+    this.clearHistory(); // A held grab must not restart the spin from pre-preset motion.
   }
 
   get spinning(): boolean {
