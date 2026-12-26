@@ -138,32 +138,35 @@ export class XRSupport {
     await this.stage.renderer.xr.getSession()?.end();
   }
 
-  private _pose(i: number, outP: THREE.Vector3, outQ: THREE.Quaternion): void {
-    const s = this.sources[i];
-    const wrist = s.hand.joints.wrist;
-    if (wrist && wrist.visible !== false && s.hand.joints['index-finger-tip']) {
-      wrist.getWorldPosition(outP);
-      wrist.getWorldQuaternion(outQ);
-    } else {
-      s.controller.getWorldPosition(outP);
-      s.controller.getWorldQuaternion(outQ);
-    }
+  private _pose({ i, p, q }: Pose): boolean {
+    const { hand, controller } = this.sources[i];
+    // Three keeps joints on a hidden hand when a controller takes over its slot.
+    // A missing wrist on a tracked hand must not switch to the target ray's frame.
+    const source = hand.visible ? hand.joints.wrist : controller;
+    if (!source?.visible) return false;
+    source.getWorldPosition(p);
+    source.getWorldQuaternion(q);
+    return true;
   }
 
   /** Call once per frame while `active`: turns controller/hand input into rig rotation, position and scale (main.ts places the engine). */
   update(dt: number, t: number): void {
-    const held = [0, 1].filter((i) => this.inputs[i].size > 0);
-    const poses = held.map((i) => {
-      const pose = this.poses[i];
-      this._pose(i, pose.p, pose.q);
-      return pose;
-    });
+    const poses = this.poses.filter(({ i }) => this.inputs[i].size > 0);
+    for (const pose of poses) {
+      if (!this._pose(pose)) {
+        // Keep the grab, but never measure motion across a tracking gap.
+        if (this.wasHeld) this.rig.clearHistory();
+        this.prev[0] = this.prev[1] = null;
+        this.wasDual = false;
+        return;
+      }
+    }
 
-    if (held.length && !this.wasHeld) {
+    if (poses.length && !this.wasHeld) {
       this.rig.beginGrab();
       this.onGrab('grab');
     }
-    if (held.length === 1) {
+    if (poses.length === 1) {
       const { i, q } = poses[0];
       const prev = this.prev[i];
       if (prev) {
@@ -179,7 +182,7 @@ export class XRSupport {
       this.prev[1 - i] = null; // a stale baseline on the idle hand would jump on its next grab
       this.wasHeld = true;
       this.wasDual = false;
-    } else if (held.length === 2) {
+    } else if (poses.length === 2) {
       const [a, b] = poses;
       const d = a.p.distanceTo(b.p);
       _p.copy(a.p).add(b.p).multiplyScalar(0.5);
