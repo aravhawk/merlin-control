@@ -62,6 +62,20 @@ function withWindow(fn: (fire: (e: string) => void) => void) {
   }
 }
 
+test('a touch unlocks audio on release when pointerdown has no user activation', () => {
+  withWindow((fire) => {
+    const userActivation = { hasBeenActive: false };
+    Object.assign(window, { navigator: { userActivation } });
+    new Sfx();
+    fire('pointerdown');
+    fire('touchstart');
+    assert.equal(FakeCtx.last?.state, undefined);
+    userActivation.hasBeenActive = true;
+    fire('pointerup');
+    assert.equal(FakeCtx.last?.state, 'running');
+  });
+});
+
 test('first gesture while muted leaves the audio context suspended', () => {
   withWindow((fire) => {
     const sfx = new Sfx();
