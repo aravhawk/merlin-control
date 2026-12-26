@@ -43,6 +43,7 @@ export class HandTracker {
   delegate: '' | 'GPU' | 'CPU' = '';
   private landmarker: HandLandmarker | null = null;
   private stream: MediaStream | null = null;
+  private generation = 0;
   private lastVideoTime = -1;
   private lastTs = 0;
   private _loading: Promise<void> | null = null;
@@ -63,10 +64,20 @@ export class HandTracker {
   private async _loadModel(onStatus: StatusFn): Promise<void> {
     if (this.landmarker) return;
     onStatus('Loading hand-tracking model…');
-    const { FilesetResolver, HandLandmarker } = await import('@mediapipe/tasks-vision');
     const haveLocal = (await exists(`${LOCAL_WASM}/vision_wasm_internal.wasm`)) && (await exists(LOCAL_MODEL));
-    const wasm = haveLocal ? LOCAL_WASM : CDN_WASM;
-    const model = haveLocal ? LOCAL_MODEL : CDN_MODEL;
+    if (haveLocal) {
+      try {
+        await this._createLandmarker(LOCAL_WASM, LOCAL_MODEL);
+        return;
+      } catch (err) {
+        console.warn('[tracker] Local assets failed to load, falling back to CDN', err);
+      }
+    }
+    await this._createLandmarker(CDN_WASM, CDN_MODEL);
+  }
+
+  private async _createLandmarker(wasm: string, model: string): Promise<void> {
+    const { FilesetResolver, HandLandmarker } = await import('@mediapipe/tasks-vision');
     const fileset = await FilesetResolver.forVisionTasks(wasm);
     const make = (delegate: 'GPU' | 'CPU') =>
       HandLandmarker.createFromOptions(fileset, {
@@ -90,30 +101,51 @@ export class HandTracker {
   async start(onStatus: StatusFn = () => {}): Promise<void> {
     if (!window.isSecureContext) throw new CameraError('insecure', 'Camera access needs HTTPS or localhost.');
     if (!navigator.mediaDevices?.getUserMedia) throw new CameraError('unsupported', 'This browser has no camera API.');
+    this.stop();
+    const generation = this.generation;
+    const checkCurrent = (unclaimed?: MediaStream) => {
+      if (generation === this.generation) return;
+      // A permission prompt can outlive stop() or another start().
+      unclaimed?.getTracks().forEach((t) => t.stop());
+      throw new DOMException('Camera start cancelled', 'AbortError');
+    };
     await this.loadModel(onStatus);
+    checkCurrent();
     onStatus('Requesting camera…');
+    let stream: MediaStream;
     try {
-      this.stream?.getTracks().forEach((t) => t.stop()); // never orphan a previous stream
-      this.stream = await navigator.mediaDevices.getUserMedia({
+      stream = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 60, min: 24 } },
         audio: false,
       });
     } catch (e) {
+      checkCurrent();
       const err = e as DOMException;
       const map: Record<string, CameraErrorKind> = { NotAllowedError: 'denied', PermissionDeniedError: 'denied', NotFoundError: 'notfound', OverconstrainedError: 'notfound', NotReadableError: 'busy' };
       throw new CameraError(map[err.name] || 'other', err.message || 'Camera unavailable');
     }
-    this.video.srcObject = this.stream;
-    this.video.playsInline = true;
-    this.video.muted = true;
-    await this.video.play();
+    checkCurrent(stream);
+    this.stream = stream;
+    try {
+      this.video.srcObject = stream;
+      this.video.playsInline = true;
+      this.video.muted = true;
+      await this.video.play();
+    } catch (err) {
+      checkCurrent();
+      this.stop();
+      throw err;
+    }
+    checkCurrent();
     this.lastVideoTime = -1;
     this.active = true;
   }
 
   stop(): void {
+    this.generation++;
     this.active = false;
-    this.stream?.getTracks().forEach((t) => t.stop());
+    if (!this.stream) return;
+    this.stream.getTracks().forEach((t) => t.stop());
     this.stream = null;
     this.video.srcObject = null;
   }

@@ -78,7 +78,7 @@ export class Labels {
       _p.copy(_v).project(camera);
       it.x = (_p.x * 0.5 + 0.5) * width;
       it.y = (-_p.y * 0.5 + 0.5) * height;
-      it.show = _p.z < 1 && (!iso || iso === it.id);
+      it.show = Math.abs(_p.x) <= 1 && Math.abs(_p.y) <= 1 && _p.z >= -1 && _p.z < 1 && (!iso || iso === it.id);
       // side follows the screen half the anchor is in, with hysteresis so callouts don't flip-flop while rotating
       const c = width / 2;
       if (it.side > 0 && it.x < c - 40) it.side = -1;
