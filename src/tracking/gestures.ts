@@ -160,7 +160,8 @@ export class GestureController {
     const s = this.getSettings();
     const [a, b] = pair;
     this.weight = Math.min(clutchWeight(a), clutchWeight(b));
-    if (a.lastSeen !== t && b.lastSeen !== t) return;
+    // A retained track keeps the grab alive, but its stale position would fake a pinch or twist.
+    if (a.lastSeen !== t || b.lastSeen !== t) return;
     const mx = (a.palm.x + b.palm.x) / 2;
     const my = (a.palm.y + b.palm.y) / 2;
     const dx = b.palm.x - a.palm.x;

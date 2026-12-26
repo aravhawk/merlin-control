@@ -140,26 +140,39 @@ export class HandPipeline {
     this.tracks = this.tracks.filter((tr) => t - tr.lastSeen <= o.lostAfter);
     for (const tr of this.tracks) tr.matched = false;
 
-    for (const h of hands) {
-      if (!validPoints(h.landmarks) || (h.world && !validPoints(h.world))) continue;
-      const w0 = h.landmarks[LM.WRIST];
+    // MediaPipe emits at most two hands, in no particular order. Match the closest
+    // wrist pair first so a new hand can't claim a better match listed after it.
+    const valid = hands.filter((h) => validPoints(h.landmarks) && (!h.world || validPoints(h.world)));
+    for (let n = 0; n < valid.length; n++) {
       let best: Track | null = null;
+      let bestIndex = -1;
       let bestD = o.matchDist;
-      for (const tr of this.tracks) {
-        if (tr.matched) continue;
-        const d = Math.hypot(tr.imgPts[0][0] - w0.x, (tr.imgPts[0][1] - w0.y) * aspectInv);
-        if (d < bestD) {
-          bestD = d;
-          best = tr;
+      for (let i = 0; i < valid.length; i++) {
+        if (seen[i]) continue;
+        const w0 = valid[i].landmarks[LM.WRIST];
+        for (const tr of this.tracks) {
+          if (tr.matched) continue;
+          const d = Math.hypot(tr.imgPts[0][0] - w0.x, (tr.imgPts[0][1] - w0.y) * aspectInv);
+          if (d < bestD) {
+            bestD = d;
+            best = tr;
+            bestIndex = i;
+          }
         }
       }
-      if (!best) {
-        best = new Track(this.nextId++, o);
-        this.tracks.push(best);
-      }
+      if (!best) break;
       best.matched = true;
-      this._process(best, h, t, aspectInv);
-      seen.push(best);
+      seen[bestIndex] = best;
+    }
+
+    for (let i = 0; i < valid.length; i++) {
+      if (!seen[i]) {
+        const tr = new Track(this.nextId++, o);
+        this.tracks.push(tr);
+        tr.matched = true;
+        seen[i] = tr;
+      }
+      this._process(seen[i], valid[i], t, aspectInv);
     }
 
     return seen;
