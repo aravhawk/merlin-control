@@ -114,8 +114,10 @@ async function init() {
     },
     toggleCamera() {
       if (cameraStarting) return; // ignore repeat presses while permission / model load is pending
-      if (tracker.active) stopCamera();
-      else void startCamera();
+      if (tracker.active) {
+        tracker.stop();
+        cameraOff('Hand tracking off');
+      } else void startCamera();
     },
   };
 
@@ -156,7 +158,7 @@ async function init() {
 
   const shortcuts = SHORTCUTS.flatMap((sc) => (sc.help ? [sc.help] : []));
   hud = createHUD({ root: byId('ui'), store, model, view, actions, shortcuts });
-  tracker = new HandTracker(hud.video);
+  tracker = new HandTracker(hud.video, () => cameraOff('Camera disconnected · hand tracking off'));
   const labels = new Labels(byId('labels'), view);
 
   async function startCamera() {
@@ -184,13 +186,12 @@ async function init() {
       cameraStarting = false;
     }
   }
-  function stopCamera() {
+  function cameraOff(message: string) {
     gestures.release(performance.now() / 1000);
-    tracker.stop();
     pipeline.reset();
     hud.clearPip();
     hud.setCamera('off');
-    hud.toast('Hand tracking off');
+    hud.toast(message);
   }
 
   // ── store → scene wiring ────────────────────────────────────────────

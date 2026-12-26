@@ -47,10 +47,19 @@ export class HandTracker {
   private lastVideoTime = -1;
   private lastTs = 0;
   private _loading: Promise<void> | null = null;
+  private readonly onEnded: () => void;
 
-  constructor(video: HTMLVideoElement) {
+  constructor(video: HTMLVideoElement, onEnded: () => void = () => {}) {
     this.video = video;
+    this.onEnded = onEnded;
   }
+
+  private readonly trackEnded = () => {
+    const wasActive = this.active;
+    this.stop();
+    // During play() the pending start rejects instead of sending a second notification.
+    if (wasActive) this.onEnded();
+  };
 
   /** Loads once; concurrent callers share the same promise. */
   loadModel(onStatus: StatusFn = () => {}): Promise<void> {
@@ -115,7 +124,7 @@ export class HandTracker {
     let stream: MediaStream;
     try {
       stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 60, min: 24 } },
+        video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 60 } },
         audio: false,
       });
     } catch (e) {
@@ -127,6 +136,10 @@ export class HandTracker {
     checkCurrent(stream);
     this.stream = stream;
     try {
+      for (const track of stream.getTracks()) {
+        if (track.readyState === 'ended') throw new CameraError('other', 'Camera disconnected');
+        track.addEventListener('ended', this.trackEnded);
+      }
       this.video.srcObject = stream;
       this.video.playsInline = true;
       this.video.muted = true;
@@ -145,7 +158,10 @@ export class HandTracker {
     this.generation++;
     this.active = false;
     if (!this.stream) return;
-    this.stream.getTracks().forEach((t) => t.stop());
+    for (const track of this.stream.getTracks()) {
+      track.removeEventListener('ended', this.trackEnded);
+      track.stop();
+    }
     this.stream = null;
     this.video.srcObject = null;
   }
