@@ -190,8 +190,8 @@ export class Stage {
     const shadowsChanged = this.renderer.shadowMap.enabled !== q.shadows > 0;
     this.renderer.shadowMap.enabled = q.shadows > 0;
     this.keyLight.castShadow = q.shadows > 0;
-    if (q.shadows > 0 && this.keyLight.shadow.mapSize.x !== q.shadows) {
-      this.keyLight.shadow.mapSize.set(q.shadows, q.shadows);
+    if (q.shadows === 0 || this.keyLight.shadow.mapSize.x !== q.shadows) {
+      if (q.shadows > 0) this.keyLight.shadow.mapSize.set(q.shadows, q.shadows);
       this.keyLight.shadow.map?.dispose();
       this.keyLight.shadow.map = null;
     }
