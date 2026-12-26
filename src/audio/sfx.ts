@@ -23,8 +23,10 @@ export class Sfx {
   constructor() {
     // The first user gesture creates / resumes the context; after that these listeners have no
     // job (a later unmute resumes it from setMuted, which also runs inside a user gesture).
-    const events = ['pointerdown', 'keydown', 'touchstart'] as const;
+    const events = ['pointerdown', 'pointerup', 'keydown', 'touchend'] as const;
     const unlock = () => {
+      // Touch and pen activate on release. Escape can also arrive before any activation.
+      if (window.navigator?.userActivation?.hasBeenActive === false) return;
       this._ensure();
       if (!this.muted) void this.ctx?.resume(); // a muted context stays parked
       events.forEach((e) => window.removeEventListener(e, unlock));
