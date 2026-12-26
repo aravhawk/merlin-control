@@ -1,37 +1,44 @@
 # Merlin 1D
 
-A wireframe SpaceX Merlin 1D engine floating in space, driven entirely by your bare hands through a webcam. Grab it, rotate it, zoom and pan with two hands, flick it into a free spin, then catch it.
+A 3D SpaceX Merlin 1D rocket engine that you move with your bare hands through a webcam. Grab it, rotate it, zoom and pan with two hands, flick it into a spin, then catch it. It's a browser take on the hand-tracking part of SpaceX's 2013 [*The Future of Design*](https://www.youtube.com/watch?v=xNqs_S-zEBY) demo.
 
-It's a browser take on the core of SpaceX's 2013 [*The Future of Design*](https://www.youtube.com/watch?v=xNqs_S-zEBY) demo, built with TypeScript, [Three.js](https://threejs.org) and [MediaPipe Hand Landmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/hand_landmarker).
+**Live: <https://merlin.aravjain.dev>**
 
-## Quick start
+## Run it locally
 
-Requires Node.js 26 or newer.
+Needs Node.js 26 or newer and pnpm.
 
 ```bash
-pnpm install   # also fetches the MediaPipe WASM runtime and hand model into public/
-pnpm run dev   # → http://localhost:5173
+pnpm install   # also copies the MediaPipe WASM runtime and downloads the hand model into public/
+pnpm run dev   # http://localhost:5173
 ```
 
-Press **Hand tracking** (or `C`) and allow camera access. Hand tracking is the only way to move the engine. The mouse and touch screen don't control it. Keyboard shortcuts still work without a camera.
+Press **Hand tracking** (or `C`) and allow camera access. Browsers only give camera access on `https://` or `localhost`, so use `pnpm run lan` to test from another device.
+
+| Command | What it does |
+| --- | --- |
+| `pnpm run dev` | Dev server with hot reload |
+| `pnpm run build` | Type-check and build into `dist/`, with the model and WASM included |
+| `pnpm run preview` | Serve `dist/` on port 4173 |
+| `pnpm test` | Unit tests (`node:test`, synthetic hands, no browser needed) |
+| `pnpm run typecheck` | `tsc` in strict mode |
+| `pnpm run model:stats` | Edge and triangle counts per engine assembly |
+| `pnpm run lan` | Build (without type-checking) and serve over self-signed HTTPS on port 4173 |
+| `pnpm run lan:dev` | Dev server over self-signed HTTPS on port 5173 |
 
 ## Controls
 
-### Hands
+You rotate, zoom and pan the engine with your hands; the mouse and touch screen can't do that. Keyboard shortcuts work without a camera.
 
 | Gesture | Effect |
 | --- | --- |
-| Open palm | **Grab.** Move your hand to rotate the engine; twist it to roll. |
-| Fist | **Release.** Reposition your hand without moving anything. |
-| Move fast, then close your fist | **Flick.** The engine keeps spinning with your hand's momentum. |
+| Open palm | **Grab.** Move your hand to rotate; twist it to roll. |
+| Fist | **Release.** Reposition your hand without moving the engine. |
+| Move fast, then close your fist | **Flick.** The engine keeps spinning. |
 | Open palm while it spins | **Catch.** The spin eases to a stop. |
-| Two open palms | Spread apart to zoom in, move together to pan, twist to roll. |
+| Two open palms | Spread to zoom in, move together to pan, twist to roll. |
 
-The gesture card shows what the tracker sees. The camera preview draws your hand skeleton in cyan while grabbing and amber while released.
-
-For best tracking, light your hand evenly and keep it 40 to 80 cm from the camera with your palm facing it.
-
-### Keyboard
+For best tracking, light your hand evenly and hold it 40 to 80 cm from the camera, palm facing it.
 
 | Key | Action | Key | Action |
 | --- | --- | --- | --- |
@@ -44,108 +51,61 @@ For best tracking, light your hand evenly and keep it 40 to 80 cm from the camer
 | `B` | Glow | `A` | Anaglyph 3D (red / cyan) |
 | `Q` | Cycle render quality | `V` | Enter VR (when available) |
 | `M` | Mute | `F` | Fullscreen |
-| `I` / `Esc` | Clear isolation · close panels | `H` | Hide interface |
-| `?` | Help | | |
+| `I` | Clear isolation | `Esc` | Close panels or clear isolation |
+| `H` | Hide interface | `?` | Help |
 
-In the **Parts** drawer, hover over a part to highlight it or click it to isolate it. **Settings** holds display, quality, sensitivity and zoom-direction options.
+In the **Parts** drawer, hover a part to highlight it or click it to isolate it. In VR, grab with a controller or a hand pinch.
 
-## How it works
+## Privacy
 
-```
-webcam ─▶ HandLandmarker ─▶ HandPipeline ─▶ GestureController ─▶ Rig ─▶ scene
-          21 landmarks       filtering,      grab / release /     quaternion
-          per hand           openness,       flick / catch        kinematics
-                             clutch
-```
+Camera frames are processed on your device and are not uploaded. MediaPipe sends Google metrics about the performance and use of its APIs; see its [privacy notice](https://goo.gle/mediapipe-privacy).
 
-- **Filtering:** every landmark passes through a [One-Euro filter](https://gery.casiez.net/1euro/). It smooths heavily when your hand is still and lightly when it moves fast.
-- **Open or closed:** openness is the finger-extension ratio `|tip − wrist| / |knuckle − wrist|`, measured on MediaPipe's metric 3-D landmarks. That makes it independent of viewing angle. A Schmitt trigger with a short dwell time turns it into a clutch that never flickers.
-- **Gestures:** a small state machine maps one hand to rotation and two hands to zoom, pan and roll. When your hand closes, the clutch fades the motion out, so making a fist never drags the model. Flick velocity is sampled from just *before* the hand started closing.
-- **Motion:** all orientation is stored as quaternions. Input adds rotation deltas to a pending accumulator, and the rig consumes it with critically-damped smoothing. This gives the engine weight, keeps it from drifting, and records the velocity that a release turns into free spin.
+## Stack
 
-To tune the feel, edit `GAINS` in `tracking/gestures.ts`, `DEFAULTS` in `tracking/handPipeline.ts`, or the time constants on `Rig`.
+TypeScript, [Three.js](https://threejs.org), [MediaPipe Hand Landmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/hand_landmarker) and Vite, tested with `node:test`. The live site is hosted on Vercel.
 
-## The model
-
-There are no mesh files. The engine is generated procedurally at load time from a small CAD-style kit in `model/geom.ts`: surfaces of revolution, swept tubes, filleted paths and bolt patterns. `model/merlin.ts` assembles 12 sub-assemblies from that kit, including a Rao bell nozzle, a pintle injector, the turbopump with its volutes, the gas generator, feed ducts, gimbal and actuators.
-
-The wireframe is drawn from CAD-style edges rather than a raw triangle dump. Each primitive emits its own iso-lines and hoop rings, and these are simplified with Douglas–Peucker, so the full engine is about 10.5k line segments over roughly 115k shaded triangles. `pnpm run model:stats` prints the breakdown.
-
-The proportions follow the public engine layout. This is not a licensed CAD export. Units are metres, with +Y along the thrust axis.
-
-## Rendering
-
-- **Wireframe:** cyan lines with max blending and a depth cue.
-- **Solid mode:** PBR metals under key, fill and rim lights, with image-based lighting and shadows.
-- **Optional modes:** bloom, vignette, a holographic-glass shader, anaglyph stereo, and WebXR, where you grab with controllers or pinch with your hands.
-- **Auto quality:** when frames take longer than about 21 ms, the renderer lowers resolution, MSAA and shadow quality.
-
-Sound effects are synthesised with WebAudio, so the project has no audio files.
-
-## Project layout
+## Code
 
 ```
 src/
-  main.ts          app wiring and frame loop
-  state.ts         typed settings store (persisted to localStorage)
-  model/           geom.ts (primitive kit) · merlin.ts (the engine)
-  scene/           stage.ts (renderer, lights, post) · engineView.ts (modes, explode, isolate)
-  tracking/        handTracker.ts · handPipeline.ts · gestures.ts · oneEuro.ts
-  kinematics/      rig.ts
-  ui/              hud.ts · labels.ts
-  audio/ xr/       sfx.ts · xr.ts
-  perf.ts          adaptive quality governor
-scripts/           fetch-assets.ts · model-stats.ts · og-image.ts · icons.ts
-tests/             node:test suites using synthetic hands
+  main.ts       app wiring and frame loop
+  state.ts      settings store (saved to localStorage)
+  model/        geom.ts (primitive kit), merlin.ts (the engine)
+  scene/        renderer, lights, post-processing, view modes
+  tracking/     camera, One-Euro filtering, gestures
+  kinematics/   rig.ts (quaternion motion and momentum)
+  ui/ audio/ xr/
+  perf.ts       adaptive render quality
+scripts/        asset fetch, model stats, share card and icon generators
+tests/          node:test suites
 ```
 
-## Scripts
+Camera frames go through `HandLandmarker`, `HandPipeline` (filtering and open/closed detection), `GestureController` and `Rig` to the scene. To tune the feel, edit `GAINS` in `tracking/gestures.ts`, `DEFAULTS` in `tracking/handPipeline.ts`, or the time constants on `Rig`.
 
-| Command | Description |
-| --- | --- |
-| `pnpm run dev` | Dev server with hot reload |
-| `pnpm run build` | Type-check and build a self-contained bundle (model and WASM included) into `dist/` |
-| `pnpm run preview` | Serve `dist/` |
-| `pnpm test` | Unit tests for filtering, gestures and kinematics (no browser needed) |
-| `pnpm run typecheck` | `tsc` in strict mode |
-| `pnpm run model:stats` | Per-assembly edge and triangle counts |
-| `pnpm run lan` | Build and serve over self-signed HTTPS, to test from a phone or headset on your network |
+The engine has no mesh files. It is generated at load time from surfaces of revolution, swept tubes and bolt patterns. Its proportions follow the public engine layout; it is not a licensed CAD export. Units are metres, with +Y along the thrust axis.
 
-Tests and scripts run as TypeScript directly through Node's built-in type stripping. There is no compile step.
+Sound effects are synthesised with WebAudio. If `public/wasm` or `public/models` is missing, the app loads them from jsDelivr and Google's model CDN.
 
-## Social preview and SEO
+## Share card, icons and SEO
 
-`index.html` carries the canonical link, Open Graph and Twitter card tags for `https://merlin.aravhawk.com`. All of the URLs in them are absolute, because link scrapers do not resolve relative paths. The card image is `public/og-image.png` (1200 × 630). `tests/share-meta.test.ts` checks the tags and the image size.
+The production URL is written into `index.html`, `public/robots.txt`, `public/sitemap.xml`, `scripts/og-image.ts`, `tests/head.ts` and the text on `public/og-image.png`. Change them together.
 
-The image is drawn from the real engine model, so it can be regenerated whenever the geometry changes:
+To redraw the share card from the engine model:
 
 ```bash
 node scripts/og-image.ts og-card.html
 ```
 
-Open `og-card.html` in a browser at exactly 1200 × 630 with a device pixel ratio of 1, wait for the web font to load, and save a screenshot over `public/og-image.png`. The page loads JetBrains Mono from Google Fonts, so it needs a network connection.
+Open `og-card.html` at exactly 1200 × 630 with a device pixel ratio of 1, wait for the web font, and save a screenshot over `public/og-image.png`.
 
-Search and install metadata lives in the same two places:
-
-| File | Purpose |
-| --- | --- |
-| `index.html` | `robots` meta (`index, follow`), icon and manifest links, and JSON-LD for the `WebSite`, the `WebApplication` and its author |
-| `public/robots.txt` | Allows crawling and points at the sitemap |
-| `public/sitemap.xml` | The one page. Add a `<url>` here for any page you add, and give that page its own canonical, title and description |
-| `public/manifest.webmanifest` | Name, colors and the 192 and 512 px icons |
-| `public/favicon.*`, `apple-touch-icon.png`, `icon-*.png` | Tab, iOS and install icons |
-
-There is no `Organization`, `Article` or `hreflang` markup because the site has no organization, no articles and only one language. Production is indexable. Vercel adds its own `noindex` header to preview deployments, so the head does not change between environments.
-
-The icons are drawn from the engine's real thrust chamber contour:
+To redraw the icons:
 
 ```bash
 node scripts/icons.ts icons-out
 ```
 
-Copy `icons-out/favicon.svg` to `public/favicon.svg`. Screenshot `icons-out/icon-bleed.svg` at 512 × 512 (device pixel ratio 1) for `public/icon-512.png`, then scale that down to `icon-192.png` (192 px) and `apple-touch-icon.png` (180 px). `favicon.ico` holds the same artwork at 16, 32 and 48 px on a rounded tile. `tests/seo.test.ts` checks every size.
+Copy `icons-out/favicon.svg` to `public/favicon.svg`. Screenshot `icons-out/icon-bleed.svg` at 512 × 512 (device pixel ratio 1) for `public/icon-512.png`, then scale it to `icon-192.png` (192 px) and `apple-touch-icon.png` (180 px). `favicon.ico` holds the same artwork at 16, 32 and 48 px on a rounded tile.
 
-## Notes
+## Security and license
 
-- Browsers only allow camera access on `https://` or `localhost`. Use `pnpm run lan` for other devices.
-- After `pnpm install`, hand tracking works offline. If `public/wasm` or `public/models` is missing, the app falls back to jsDelivr and Google's model CDN.
+Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md). Released under the [MIT License](LICENSE).
