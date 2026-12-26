@@ -63,15 +63,8 @@ const el = (html: string): HTMLElement => {
 const keyOf = (e: HTMLElement) => e.dataset.key as SettingKey;
 const boolKeyOf = (e: HTMLElement) => e.dataset.key as BooleanKey;
 
-/**
- * Heads-up display. Deliberately minimal: a wordmark, one bottom dock, a gesture
- * pill and two drawers (Parts, Settings) that stay closed until asked for.
- * It only talks to the app through `store` and `actions`.
- */
-export function createHUD({ root, store, model, view, actions, shortcuts }: HudOptions) {
-  const parts = model.assemblies;
-
-  const ui = el(`
+export function hudMarkup(parts: MerlinModel['assemblies'], shortcuts: HudOptions['shortcuts']): string {
+  return `
   <div class="hud">
     <header class="brand">
       <div class="brand-mark">MERLIN 1D</div>
@@ -110,21 +103,21 @@ export function createHUD({ root, store, model, view, actions, shortcuts }: HudO
       <div class="d-head"><h3>Parts</h3><button class="x" data-close aria-label="Close">✕</button></div>
       <p class="d-note">Hover to highlight · click to isolate</p>
       <ul class="parts" id="parts">
-        ${parts.map((p) => `<li data-id="${p.id}" title="${p.info}">${p.name}</li>`).join('')}
+        ${parts.map((p) => `<li><button data-id="${p.id}" title="${p.info}" aria-pressed="false">${p.name}</button></li>`).join('')}
       </ul>
       <button class="link" id="iso-clear" hidden>Show all parts</button>
     </aside>
 
     <aside class="drawer" id="drawer-settings" aria-hidden="true">
       <div class="d-head"><h3>Settings</h3><button class="x" data-close aria-label="Close">✕</button></div>
-      <div class="field"><label>Explode</label><input type="range" min="0" max="1" step="0.01" data-key="explode" /></div>
+      <div class="field"><label for="explode-range">Explode</label><input id="explode-range" type="range" min="0" max="1" step="0.01" data-key="explode" /></div>
       <div class="field"><label>Camera</label>
         <div class="seg sm">
           <button data-preset="front">Front</button><button data-preset="side">Side</button><button data-preset="top">Top</button><button data-preset="iso">Iso</button>
         </div>
       </div>
       <div class="field"><label>Rotate</label><div class="seg sm" data-key="rotationMode"><button data-v="model">Model</button><button data-v="orbit">Camera</button></div></div>
-      <div class="field"><label>Sensitivity</label><input type="range" min="0.4" max="2.2" step="0.05" data-key="sensitivity" /></div>
+      <div class="field"><label for="sensitivity-range">Sensitivity</label><input id="sensitivity-range" type="range" min="0.4" max="2.2" step="0.05" data-key="sensitivity" /></div>
       <div class="field"><label>Quality</label><div class="seg sm" data-key="quality"><button data-v="auto">Auto</button><button data-v="low">Low</button><button data-v="medium">Med</button><button data-v="high">High</button></div></div>
       <div class="switches">
         <label class="sw"><input type="checkbox" data-key="bloom" /><span>Glow</span></label>
@@ -161,7 +154,16 @@ export function createHUD({ root, store, model, view, actions, shortcuts }: HudO
         </div>
       </div>
     </div>
-  </div>`);
+  </div>`;
+}
+
+/**
+ * Heads-up display. Deliberately minimal: a wordmark, one bottom dock, a gesture
+ * pill and two drawers (Parts, Settings) that stay closed until asked for.
+ * It only talks to the app through `store` and `actions`.
+ */
+export function createHUD({ root, store, model, view, actions, shortcuts }: HudOptions) {
+  const ui = el(hudMarkup(model.assemblies, shortcuts));
   root.appendChild(ui);
   const $ = <T extends HTMLElement = HTMLElement>(sel: string): T => ui.querySelector<T>(sel)!;
   const $$ = <T extends HTMLElement = HTMLElement>(sel: string, scope: ParentNode = ui) => scope.querySelectorAll<T>(sel);
@@ -225,8 +227,8 @@ export function createHUD({ root, store, model, view, actions, shortcuts }: HudO
   // parts: hover = highlight, click = isolate
   const partsEl = $('#parts');
   const partId = (e: Event) => {
-    const li = (e.target as Element).closest('li');
-    return li ? (li.dataset.id as AssemblyId) : null;
+    const button = (e.target as Element).closest('button');
+    return button ? (button.dataset.id as AssemblyId) : null;
   };
   partsEl.addEventListener('pointerover', (e) => {
     const id = partId(e);
@@ -239,7 +241,7 @@ export function createHUD({ root, store, model, view, actions, shortcuts }: HudO
   });
   $('#iso-clear').addEventListener('click', () => actions.isolate(null));
   const syncIsolate = (id: AssemblyId | null) => {
-    $$('li', partsEl).forEach((li) => li.classList.toggle('on', li.dataset.id === id));
+    $$('button', partsEl).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.id === id)));
     $('#iso-clear').hidden = !id;
   };
 

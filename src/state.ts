@@ -100,15 +100,19 @@ export function createStore(): Store {
 
   // debounced: dragging a slider fires ~60 sets/s, but one write after it settles is enough
   let persistTimer = 0;
+  const flush = () => {
+    clearTimeout(persistTimer);
+    window.removeEventListener('pagehide', flush);
+    try {
+      const out: Partial<Record<SettingKey, unknown>> = {};
+      PERSIST.forEach((k) => (out[k] = data[k]));
+      localStorage.setItem(KEY, JSON.stringify(out));
+    } catch {}
+  };
   const persist = () => {
     clearTimeout(persistTimer);
-    persistTimer = window.setTimeout(() => {
-      try {
-        const out: Partial<Record<SettingKey, unknown>> = {};
-        PERSIST.forEach((k) => (out[k] = data[k]));
-        localStorage.setItem(KEY, JSON.stringify(out));
-      } catch {}
-    }, 250);
+    persistTimer = window.setTimeout(flush, 250);
+    window.addEventListener('pagehide', flush);
   };
 
   const store: Store = {

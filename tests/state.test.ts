@@ -64,3 +64,32 @@ test('set notifies listeners only on change and toggle flips booleans', () => {
     assert.equal(s.get('anaglyph'), true);
   });
 });
+
+test('pagehide saves pending settings once before the debounce expires', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const g = globalThis as Record<string, unknown>;
+  const prev = g.window;
+  const win = new EventTarget();
+  g.window = Object.assign(win, { setTimeout });
+  try {
+    withStorage({}, () => {
+      const writes = t.mock.method(localStorage, 'setItem');
+      const store = createStore();
+      store.set('mode', 'both');
+      store.set('sensitivity', 1.5);
+      assert.equal(writes.mock.callCount(), 0);
+      win.dispatchEvent(new Event('pagehide'));
+      assert.equal(writes.mock.callCount(), 1);
+      assert.equal(createStore().get('mode'), 'both');
+      assert.equal(createStore().get('sensitivity'), 1.5);
+      t.mock.timers.tick(300);
+      win.dispatchEvent(new Event('pagehide'));
+      assert.equal(writes.mock.callCount(), 1);
+      store.set('mode', 'wire');
+      t.mock.timers.tick(250);
+      assert.equal(writes.mock.callCount(), 2);
+    });
+  } finally {
+    g.window = prev;
+  }
+});

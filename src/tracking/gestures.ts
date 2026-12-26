@@ -93,13 +93,13 @@ export class GestureController {
     const ids = active.map((x) => x.id);
     const sameIds = ids.length === this.activeIds.length && ids.every((v, i) => v === this.activeIds[i]);
 
-    if (desired !== this.state || !sameIds) this._transition(desired, ids, t);
+    if (desired !== this.state || !sameIds) this._transition(desired, ids, t, alive);
 
     if (this.state === 'single') this._single(active[0], t);
     else if (this.state === 'dual') this._dual(active, t, aspectInv);
   }
 
-  private _transition(next: GestureState, ids: number[], t: number): void {
+  private _transition(next: GestureState, ids: number[], t: number, alive: Track[]): void {
     const prev = this.state;
     const wasHeld = prev === 'single' || prev === 'dual';
     const willHold = next === 'single' || next === 'dual';
@@ -112,7 +112,8 @@ export class GestureController {
     } else if (wasHeld && !willHold) {
       // single → fist: flick. Anything leaving dual: just stop.
       // only a spin this release started counts — a caught spin still decaying is not a flick
-      const flicked = this.rig.endGrab(t, { flick: prev === 'single' });
+      const closed = prev === 'single' && alive.some((tr) => tr.id === this.activeIds[0] && !tr.open);
+      const flicked = this.rig.endGrab(t, { flick: closed });
       this.emit({ type: 'release' });
       if (flicked) this.emit({ type: 'flick' });
     } else if (wasHeld && willHold) {

@@ -9,6 +9,7 @@ import { HandPipeline } from './tracking/handPipeline.ts';
 import { GestureController, type GestureEvent } from './tracking/gestures.ts';
 import { Sfx } from './audio/sfx.ts';
 import { createHUD, type Hud, type HudActions, type GestureKey } from './ui/hud.ts';
+import { bindShortcuts } from './ui/keyboard.ts';
 import { Labels } from './ui/labels.ts';
 import { PerfGovernor } from './perf.ts';
 import { XRSupport } from './xr/xr.ts';
@@ -226,19 +227,7 @@ async function init() {
 
   // ── keyboard ────────────────────────────────────────────────────────
   const keyMap = new Map(SHORTCUTS.flatMap((sc) => sc.keys.map((k) => [k, sc.run])));
-  const isTextEntry = (el: EventTarget | null) => (el instanceof HTMLElement && el.isContentEditable) || (el instanceof HTMLInputElement && !['range', 'checkbox'].includes(el.type));
-  window.addEventListener('keydown', (e) => {
-    if (e.ctrlKey || e.metaKey || e.altKey || isTextEntry(e.target)) return;
-    const run = keyMap.get(e.key.length === 1 ? e.key.toLowerCase() : e.key);
-    if (!run) return;
-    e.preventDefault(); // e.g. Space must catch the spin, not toggle the focused switch / scroll
-    run();
-    sfx.play('ui');
-  });
-  // buttons activate on Space *keyup*, so stop that too
-  window.addEventListener('keyup', (e) => {
-    if (e.key === ' ' && !isTextEntry(e.target)) e.preventDefault();
-  });
+  bindShortcuts(keyMap, actions.tick);
 
   // ── main loop ───────────────────────────────────────────────────────
   let last = performance.now();
