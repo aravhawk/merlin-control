@@ -42,6 +42,7 @@ export class PerfGovernor {
     if (now - this.lastChange < 2500) return;
 
     if (avg > 21 && this.level > 0) {
+      this.fastRuns = 0;
       if (++this.slowRuns >= 2) {
         this.level--;
         this.downgrades++;
