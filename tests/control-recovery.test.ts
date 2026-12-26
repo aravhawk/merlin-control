@@ -55,6 +55,40 @@ test('losing a moving hand releases without a flick, even with another fist in f
   assert.equal(rig.omega.length(), 0);
 });
 
+test('a new fist reported before a stationary palm cannot steal its grab or flick the rig', () => {
+  const rig = new Rig();
+  const p = new HandPipeline();
+  const gc = new GestureController(rig, () => ({ sensitivity: 1, invertZoom: false }));
+  const palm = makeHand({ x: 0.6 });
+  const fist = makeHand({ x: 0.37, open: 0 });
+  for (let i = 0; i < 18; i++) {
+    p.update(i < 15 ? [palm] : [fist, palm], i / 30);
+    gc.update(p.tracks, i / 30);
+    rig.update(1 / 30);
+  }
+  assert.equal(rig.omega.length(), 0);
+  assert.equal(gc.state, 'single');
+  assert.equal(rig.view.angleTo(presetQuaternion('front')), 0);
+});
+
+test('losing one palm freezes two-hand controls until the remaining palm takes over', () => {
+  const rig = new Rig();
+  const p = new HandPipeline();
+  const gc = new GestureController(rig, () => ({ sensitivity: 1, invertZoom: false }));
+  const pair = [makeHand({ x: 0.3 }), makeHand({ x: 0.7 })];
+  for (let i = 0; i < 22; i++) {
+    const step = i - 14;
+    p.update(step <= 0 ? pair : [makeHand({ x: 0.3 + 0.03 * step, y: 0.5 + 0.02 * step })], i / 30);
+    gc.update(p.tracks, i / 30);
+    rig.update(1 / 30);
+    if (i === 14) assert.equal(gc.state, 'dual');
+  }
+  assert.equal(gc.state, 'single');
+  assert.equal(rig.distTarget, rig.homeDist);
+  assert.deepEqual(rig.panTarget, { x: 0, y: 0 });
+  assert.equal(rig.view.angleTo(presetQuaternion('front')), 0);
+});
+
 test('an incomplete detection cannot interrupt processing of the other hand', () => {
   const p = new HandPipeline();
   const partial = makeHand({ x: 0.2 });
