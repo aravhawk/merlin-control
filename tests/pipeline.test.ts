@@ -148,6 +148,17 @@ test('rig API: a flick imparts spin and stopSpin catches it', () => {
   assert.ok(rig.omega.length() < 0.02);
 });
 
+test('releasing after a view reset cannot flick from motion before the reset', () => {
+  const rig = new Rig();
+  rig.beginGrab();
+  rig.addRotation(new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), 0.1), 1 / FPS, 1);
+  rig.update(1 / FPS);
+  rig.goTo({ view: new Quaternion() });
+  rig.update(2 / FPS);
+  assert.equal(rig.endGrab(1.1), false);
+  assert.equal(rig.omega.length(), 0);
+});
+
 test('switching model ⇄ orbit keeps the pan offset on screen', () => {
   const rig = new Rig();
   rig.panBy(0.3, -0.2);
