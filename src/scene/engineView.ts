@@ -204,7 +204,6 @@ export class EngineView {
     wireGeo.setAttribute('position', new THREE.BufferAttribute(def.wire, 3));
     const wireMat = makeWireMaterial();
     const wire = new THREE.LineSegments(wireGeo, wireMat);
-    wire.frustumCulled = false;
     wire.renderOrder = 5;
     group.add(wire);
 
@@ -220,7 +219,6 @@ export class EngineView {
       const mesh = new THREE.Mesh(geometry, pbr);
       mesh.castShadow = true;
       mesh.receiveShadow = true;
-      mesh.frustumCulled = false;
       group.add(mesh);
       return { mesh, pbr, glass: makeGlassMaterial() };
     });
