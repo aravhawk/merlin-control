@@ -21,16 +21,39 @@ test('both range inputs have associated labels', () => {
   }
 });
 
-test('Space activates focused controls and still catches spin outside them', () => {
-  class Element extends EventTarget {}
-  class Input extends Element { type = 'checkbox'; }
-  class Button extends Element {}
+class Element extends EventTarget {}
+class Input extends Element { type = 'checkbox'; }
+class Button extends Element {}
+
+function withKeyboard(run: (win: EventTarget) => void) {
   const win = new EventTarget();
   const g = globalThis as Record<string, unknown>;
   const globals = { window: win, HTMLElement: Element, HTMLInputElement: Input, HTMLButtonElement: Button };
   const saved = Object.fromEntries(Object.keys(globals).map((k) => [k, g[k]]));
   Object.assign(g, globals);
   try {
+    run(win);
+  } finally {
+    Object.assign(g, saved);
+  }
+}
+
+test('holding a shortcut triggers one action and tick per press', () => {
+  withKeyboard((win) => {
+    let toggles = 0;
+    let ticks = 0;
+    bindShortcuts(new Map([['c', () => toggles++]]), () => ticks++);
+    for (const repeat of [false, true, false]) {
+      const event = Object.assign(new Event('keydown', { cancelable: true }), { key: 'c', repeat });
+      win.dispatchEvent(event);
+      assert.ok(event.defaultPrevented);
+    }
+    assert.deepEqual([toggles, ticks], [2, 2]);
+  });
+});
+
+test('Space activates focused controls and still catches spin outside them', () => {
+  withKeyboard((win) => {
     let catches = 0;
     bindShortcuts(new Map([[' ', () => catches++]]), () => {});
     const space = (target: Element, type: string) => {
@@ -46,7 +69,5 @@ test('Space activates focused controls and still catches spin outside them', () 
     assert.equal(catches, 0);
     assert.equal(space(new Element(), 'keydown'), true);
     assert.equal(catches, 1);
-  } finally {
-    Object.assign(g, saved);
-  }
+  });
 });
